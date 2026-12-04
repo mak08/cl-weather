@@ -20,6 +20,8 @@
                (:file "fw-currents")
                (:file "fw-waves")
                (:file "datasource-download")
+               (:static-file "tools/hycom-current.py")
+               (:file "hycom-current")
                (:file "download")
                (:file "cycle-update")
                (:file "forecast")

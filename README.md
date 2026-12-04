@@ -46,3 +46,48 @@ strategies and GRIB decoding retain their source-specific methods.
 Scheduling tests cover every configured source, exact publication boundaries,
 day rollover, overlapping windows, irregular run hours, metadata changes and
 recurring timer callbacks. Tests use disposable stubs and never start downloads.
+
+## East Australia currents (HYCOM alternative)
+
+`hycom-east-australia-current` downloads an independent ESPC-D-V02 regional
+surface-current forecast from [HYCOM's public NCSS service](https://www.hycom.org/dataserver/espc-d-v02/global-analysis).
+It is **not confirmed to match Fairwinds**. As checked on 2026-12-04,
+[Fairwinds' GRIB page](https://fairwinds.world/wind) advertises EAC elsewhere but
+publishes no East Australia file; its old `global_east_australia_YYYYMMDD.grb2`
+URL returns `NoSuchKey`. Its Agulhas/GGR crop extends only to about 33°S and
+154°E and is not a full EAC substitute.
+
+The HYCOM source uses a fixed daily 12Z run from the `FMRC_ESPC-D-V02_uv3z`
+collection, with surface `water_u` and `water_v` in m/s. The subset is
+140–165°E, 45–15°S, at the native 0.08° longitude / 0.04° latitude spacing,
+sampled every six hours through +192 h. This covers eastern Australia,
+Bass Strait and Tasmania. It is not a Trans-Tasman/New Zealand dataset.
+NCSS returns NetCDF, converted to a paired U/V GRIB2 file for existing router
+and browser readers. Land/missing vectors become zero flow. Coordinates retain
+the regular native grid with float32 metadata noise removed. A missing time,
+wrong depth/units, invalid grid or implausible velocity rejects the download;
+only a completely converted file is atomically published.
+
+Runtime requirements are **python3, numpy, libnetcdf and libeccodes**, including
+the ecCodes `regular_ll_sfc_grib2` sample. No additional Python GIS packages or
+account are needed. The Python converter is embedded when compiling the Lisp
+source, so a saved executable does not need the build checkout. It is also
+available standalone:
+
+```sh
+python3 tools/hycom-current.py --cycle 2026-12-03T12:00:00Z --output /tmp/hycom.grib2
+```
+
+Daily downloads use the normal weather scheduler, with a conservative +18–24 h
+publication window (not a provider SLA). Routing selects the newest downloaded
+unexpired run, falling back by whole days. The provider can delay or skip runs;
+no Fairwinds file is silently substituted. Downloads are serialized with a file
+lock because HYCOM requests one concurrent NCSS connection per IP. Separate
+installations sharing a public IP must coordinate their download times.
+Outside the region, existing current interpolation returns zero; beyond the
+forecast horizon, the existing regional-source policy holds the final field.
+
+Validation: `python3 tests/hycom-converter-tests.py` (also requires `ncgen` and
+`grib_get`); load `tests/hycom-current-tests.cl` after cl-weather and call
+`(cl-weather::test-hycom-current)`. The converter tests check packed NetCDF scale
+factors, missing-vector pairs, times, surface selection and incomplete forecasts.

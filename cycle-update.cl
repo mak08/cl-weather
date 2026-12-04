@@ -15,6 +15,7 @@
                               ecmwf-ifs-current
                               gfswave-combined
                               arome-wind
+                              hycom-east-australia-current
                               fw-current-agulhas
                               fw-current-english-channel))
 
