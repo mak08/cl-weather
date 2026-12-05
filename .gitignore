@@ -17,3 +17,5 @@
 *.wx32fsl
 *~
 gribfiles
+/local/
+__pycache__/

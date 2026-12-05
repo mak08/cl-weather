@@ -91,3 +91,41 @@ Validation: `python3 tests/hycom-converter-tests.py` (also requires `ncgen` and
 `grib_get`); load `tests/hycom-current-tests.cl` after cl-weather and call
 `(cl-weather::test-hycom-current)`. The converter tests check packed NetCDF scale
 factors, missing-vector pairs, times, surface selection and incomplete forecasts.
+
+## Copernicus regional currents
+
+Bitsailor’s Currents selector includes **Copernicus East Australia**, **Copernicus Kuroshio** and **Copernicus Tasman**. These sources first request the dated regional GRIB from Fairwinds. If the object is absent, they can download the official Copernicus Global dataset `cmems_mod_glo_phy-cur_anfc_0.083deg_PT6H-i`, subset the near-surface `uo`/`vo` fields and convert them to GRIB2.
+
+Fairwinds' public download history was checked on 2026-12-05: the latest listed files for these three regions were dated 2026-11-19. They are accessible but too old for current routing. The official fallback requires a free [Copernicus Marine account](https://data.marine.copernicus.eu/register). It is a snapshot of the rolling official dataset, **not a guarantee of the same model issuance or values used by Fairwinds**. The download origin and retrieval time are stored beside each GRIB in a `.source.json` file. Historical dates can only be obtained from Fairwinds; today's rolling dataset is never relabelled as a historical run.
+
+Use the existing Python 3 installation to install the Toolbox into an isolated environment from the **cl-weather directory**:
+
+```sh
+make install-copernicus
+make check-copernicus
+make test-copernicus
+```
+
+The install target uses `PYTHON` (default `python3`) to create **`cl-weather/local/copernicus`**, then installs the pinned Toolbox requirements. It does not install another Python or modify system Python packages. Override `COPERNICUS_VENV` to use another environment location. The check and test targets work offline and do not require credentials. System ecCodes, its samples and the `grib_get` command must already be installed.
+
+Configure the service environment as described in the [Bitsailor README](../Bitsailor/README.md#copernicus-regional-currents), pointing `BITSAILOR_COPERNICUS_PYTHON` to this environment’s interpreter. Credentials use `COPERNICUSMARINE_SERVICE_USERNAME` and `COPERNICUSMARINE_SERVICE_PASSWORD`; no credentials file or login command is needed.
+
+Downloads start at **10:00 UTC**, with up to 180 attempts one minute apart for transient errors; today’s daily reference becomes active at **12:00 UTC**. The configured publication/recovery window extends through 15:00 UTC. Missing files retain the normal previous-day fallback. A direct download requires all 29 six-hourly frames from hour 0 through hour 168 before publishing the local file; Fairwinds files use their actual available three-/six-hour steps.
+
+| Region | Longitude | Latitude |
+|---|---|---|
+| East Australia | 141°E–162°E | 45°S–13°S |
+| Kuroshio | 111°E–150°E | 20°N–55°N |
+| Tasman | 143°E–170°W, across the date line | 48°S–30°S |
+
+These bounds match the historical Fairwinds GRIBs. Direct snapshots retain the native regular grid, use the top ocean level (within 1 m), and encode eastward/northward velocities in m/s. If either component is missing, both are set to zero, matching the existing current policy.
+
+Manual download after account setup, from the **cl-weather directory**, with the credentials exported:
+
+```sh
+local/copernicus/bin/python tools/copernicus-current.py \
+  --region east_australia --date YYYYMMDD \
+  --output weather/copernicus-east-australia/YYYYMMDD/copernicus-east-australia.YYYYMMDD.grib2
+```
+
+Use `kuroshio` or `tasman` and the matching cache directory for the other regions. Check the service's configured GRIB directory before choosing the output path. Offline converter tests are in `tests/copernicus-converter-tests.py`; run them with the same Python environment. Product and API references: [Copernicus Global access](https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024/services), [Toolbox API](https://toolbox-docs.marine.copernicus.eu/en/stable/python-interface.html), [credential setup](https://toolbox-docs.marine.copernicus.eu/en/stable/usage/login-usage.html).

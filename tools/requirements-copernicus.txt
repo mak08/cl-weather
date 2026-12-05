@@ -1,0 +1,2 @@
+# Tested with the official Toolbox's open_dataset API.
+copernicusmarine==2.5.2

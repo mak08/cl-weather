@@ -15,6 +15,9 @@
                               ecmwf-ifs-current
                               gfswave-combined
                               arome-wind
+                              copernicus-east-australia-current
+                              copernicus-kuroshio-current
+                              copernicus-tasman-current
                               hycom-east-australia-current
                               fw-current-agulhas
                               fw-current-english-channel))
