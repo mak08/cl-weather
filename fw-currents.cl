@@ -15,7 +15,8 @@
 (defclass fw-current (fw-datasource datakind-current)
   ((name :initform "fw-current")
    (location :initform "https://kxdpgsxzhepthjpeghta.supabase.co/storage/v1/object/public/gribs/currents/")
-   (maxstep :initform 48)))
+   (maxstep :initform 48)
+   (forecast-steps :accessor current-forecast-steps :initform nil)))
 (defclass fw-current-agulhas (fw-current)
   ((name :initform "global_agulhas")
    (maxstep :initform 120)
@@ -44,22 +45,36 @@
 (defmethod timestamp-cycle ((datasource (eql 'fw-current-english-channel)) timestamp)
   (timestamp-cycle-fw datasource timestamp))
 
+(defun available-current-steps (datasource)
+  "Load the combined file through normal cache/access-context handling.
+The decoded steps, rather than a fixed cadence, define its sampling grid."
+  (load-forecast datasource (or (first (current-forecast-steps datasource)) 0))
+  ;; A fresh datasource instance may share frames loaded by an older instance.
+  (unless (current-forecast-steps datasource)
+    (bordeaux-threads:with-lock-held (+forecast-ht-lock+)
+      (let ((identity (rest (get-key datasource 0))) (fields nil))
+        (maphash (lambda (key field)
+                   (when (equal (rest key) identity) (push field fields)))
+                 *forecast-ht*)
+        (cache-current-forecasts datasource fields))))
+  (or (current-forecast-steps datasource)
+      (error "No current forecast fields in ~a" (local-pathname datasource 0))))
+
 (defmethod cycle-forecast ((datasource fw-current) timestamp)
-  ;; Select a six-hour frame and hold the final field at the source's own horizon.
-  (let* ((cycle (cycle datasource))
-         (basetime (cycle-timestamp cycle)) 
-         (difference (truncate
-                      (timestamp-difference timestamp basetime)
-                      3600)))
-    (cond
-      ((minusp difference)
-       (error "~a is in the past of cycle ~a" timestamp cycle))
-      (t
-       (min (maxstep datasource) (* 6 (truncate difference 6)))))))
+  (let ((hours (/ (timestamp-difference timestamp (cycle-timestamp (cycle datasource)))
+                  3600)))
+    (when (minusp hours)
+      (error "~a is in the past of cycle ~a" timestamp (cycle datasource)))
+    (let ((steps (available-current-steps datasource)))
+      (loop for step in steps
+            while (<= step hours)
+            for previous = step
+            finally (return (or previous (first steps)))))))
 
 (defmethod next-forecast ((datasource fw-current) forecast)
-  ;; Do not ask the loader for frames beyond this source's forecast horizon.
-  (min (+ forecast 6) (maxstep datasource)))
+  (let ((steps (available-current-steps datasource)))
+    (or (find-if (lambda (step) (> step forecast)) steps)
+        (car (last steps)))))
 
 (defmethod local-pathname ((datasource fw-current) step &key (relative nil))
   (let* ((srcname (name datasource))

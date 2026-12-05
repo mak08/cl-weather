@@ -24,13 +24,14 @@
 (defmethod datasource-schedule ((datasource (eql 'gfswave-combined)))
   (make-schedule :runs '(0)
                  :steps '(0)
-                 :dissem-start 460
-                 :dissem-end 490))
+                 ;; Prefetch before the independent 06:00 UTC game changeover.
+                 ;; Keep the recovery window through 06:30 for delayed files.
+                 :dissem-start 300
+                 :dissem-end 390))
 
 (defmethod current-cycle ((datasource (eql 'gfswave-combined)))
   "Cycle currently used by the router."
-  ;; The next cycle becomes available (gradually) starting about 3:30h
-  ;; after the forecast computation starts.
+  ;; Fairwinds activates the daily 00Z wave run at 06:00 UTC.
   (timestamp-cycle datasource (now)))
 
 (defmethod previous-cycle ((datasource (eql 'gfswave-combined)) cycle)
@@ -43,7 +44,7 @@
   (let ((ts (timestamp-minimum (now) timestamp)))
     (make-cycle :timestamp (universal-to-timestamp
                             (* 24h (floor (timestamp-to-universal
-                                           (adjust-timestamp ts (offset :hour -4))) 24h))))))
+                                           (adjust-timestamp ts (offset :hour -6))) 24h))))))
 
 (defmethod cycle-forecast ((datasource gfswave-combined) timestamp)
   ;; Combined files start at hour 6, every 3 hours through 120, then every 6.

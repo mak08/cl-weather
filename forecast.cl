@@ -117,16 +117,21 @@ remain shared; corrupt data and other access errors are not remembered."
             (let ((step (uv-step uv)))
               (setf (gethash (get-key datasource step) *forecast-ht*) uv))))))))
 
+(defun cache-current-forecasts (datasource fields)
+  "Publish all decoded current frames and their actual forecast horizon.
+Called under the forecast cache lock by LOAD-FORECAST."
+  (unless fields
+    (error "No current forecast fields in ~a" (local-pathname datasource 0)))
+  (let ((steps (sort (remove-duplicates (mapcar #'uv-step fields)) #'<)))
+    (dolist (field fields)
+      (setf (gethash (get-key datasource (uv-step field)) *forecast-ht*) field))
+    (setf (slot-value datasource 'maxstep) (car (last steps))
+          (current-forecast-steps datasource) steps)))
+
 (defmethod load-datasource-forecasts ((datasource fw-current) step)
-  (let* ((file-step (file-step datasource step))
-         (filename (namestring (local-pathname datasource file-step)))
-         (u-and-v-var (uv-variables datasource)))
+  (let ((filename (namestring (local-pathname datasource (file-step datasource step)))))
     (log2:info "Loading forecast ~a~%" filename)
-    (let ((uvdata (get-uv-messages-from-file filename)))
-      (dolist (uv uvdata)
-        (let ((step (uv-step uv)))
-          (log2:trace "loading ~a step ~a" datasource step)
-          (setf (gethash (get-key datasource step) *forecast-ht*) uv))))))
+    (cache-current-forecasts datasource (get-uv-messages-from-file filename))))
 
 (defun clear-missing-current-vectors (field)
   "Turn bitmap-missing ocean components into zero flow before interpolation.

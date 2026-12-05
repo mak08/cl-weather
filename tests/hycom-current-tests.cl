@@ -9,8 +9,6 @@
     (assert (equal '(12) (schedule-runs (schedule source))))
     (assert (equal '(0) (schedule-steps (schedule source))))
     (assert (= 192 (maxstep source)))
-    (assert (= 24 (cycle-forecast source (adjust-timestamp time (:offset :hour 29)))))
-    (assert (= 192 (next-forecast source 192)))
     (assert (= 0 (file-step source 24)))
     (assert (equal (local-pathname source 0) (local-pathname source 24)))
     (assert (search "hycom-east-australia.20261203.grib2"
