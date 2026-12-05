@@ -122,6 +122,17 @@
         (fiveam:is (timestamp= base (cycle-timestamp (latest-complete-cycle source end))))
         (fiveam:is (timestamp= base (cycle-timestamp (latest-scheduled-cycle source end :availability :end))))))))
 
+(fiveam:test every-active-source-startup-includes-latest-started-and-complete-runs
+  (let ((time (parse-timestring "2026-11-20T08:00:00Z")))
+    (dolist (source *datasources*)
+      (let* ((planned (startup-download-cycles source time))
+             (latest-started (latest-scheduled-cycle source time :availability :start))
+             (latest-complete (latest-scheduled-cycle source time :availability :end)))
+        (fiveam:is (find (cycle-timestamp latest-started) planned
+                         :key #'cycle-timestamp :test #'timestamp=))
+        (fiveam:is (find (cycle-timestamp latest-complete) planned
+                         :key #'cycle-timestamp :test #'timestamp=))))))
+
 (fiveam:test recurring-timers-use-the-same-run-metadata
   (let ((*test-publication-schedule* (make-schedule :runs '(0 5 17) :steps '(0) :dissem-start 60 :dissem-end 120))
         (clock (parse-timestring "2026-11-20T00:00:00Z")) (timers nil) (downloads nil))

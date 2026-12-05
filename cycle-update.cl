@@ -23,10 +23,12 @@
                               fw-current-english-channel))
 
 (defun startup-download-cycles (datasource time)
-  "Plan completed and publishing runs at one timestamp, without duplicate downloads."
+  "Plan the latest complete and latest started runs, without duplicate downloads.
+Also retain overlapping publication runs so late files can still be recovered."
   (remove-duplicates
-   (cons (latest-scheduled-cycle datasource time :availability :end)
-         (publishing-cycles datasource time))
+   (cons (latest-scheduled-cycle datasource time :availability :start)
+         (cons (latest-scheduled-cycle datasource time :availability :end)
+               (publishing-cycles datasource time)))
    :test (lambda (a b) (timestamp= (cycle-timestamp a) (cycle-timestamp b)))))
 
 (defun start-cycle-updates (&optional (time (now)))
