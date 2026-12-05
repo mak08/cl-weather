@@ -336,6 +336,23 @@ The cycle-run must be a valid run for the datasource when making a datasource in
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;; ECMWF
 
+;;; Routing eligibility is independent of the download/retry window: a run
+;;; may be selected at +6h, but absent fields still use the previous cycle.
+(defparameter *ecmwf-routing-delay-minutes* 360)
+
+(defun ecmwf-routing-cycle (&optional (time (now)))
+  (make-cycle :timestamp
+              (adjust-timestamp time (offset :minute (- *ecmwf-routing-delay-minutes*)))))
+
+(defmethod current-cycle ((datasource (eql 'ecmwf-ifs-wind)))
+  (ecmwf-routing-cycle))
+
+(defmethod current-cycle ((datasource (eql 'ecmwf-aifs-wind)))
+  (ecmwf-routing-cycle))
+
+(defmethod current-cycle ((datasource (eql 'ecmwf-ifs-current)))
+  (ecmwf-routing-cycle))
+
 ;;; IFS open data is published at the end of the ECMWF dissemination
 ;;; window (observed 07:34 for 00/12z, 06:27 for 06/18z). DISSEM-END adds
 ;;; 30 minutes of margin.

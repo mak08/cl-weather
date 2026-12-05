@@ -389,3 +389,26 @@
     (fiveam:is (equal '(0d0 0d0 0d0 0d0) (multiple-value-list (interpolate-uv -1d0 0d0 params))))))
 
 ;;; EOF
+
+(defstruct ecmwf-test-clock timestamp)
+(defmethod local-time:clock-now ((clock ecmwf-test-clock))
+  (ecmwf-test-clock-timestamp clock))
+
+(fiveam:test ecmwf-routing-six-hour-threshold
+  ;; All sources and all runs, including the 18Z run's midnight changeover.
+  (dolist (source '(ecmwf-ifs-wind ecmwf-aifs-wind ecmwf-ifs-current))
+    (dolist (run '(0 6 12 18))
+      (let* ((base (adjust-timestamp (parse-timestring "2026-12-05T00:00:00Z")
+                     (:offset :hour run)))
+             (boundary (adjust-timestamp base (:offset :hour 6))))
+        (dolist (delta '(-1 0 1))
+          (let* ((time (adjust-timestamp boundary (:offset :sec delta)))
+                 (local-time:*clock* (make-ecmwf-test-clock :timestamp time))
+                 (expected (if (minusp delta)
+                               (adjust-timestamp base (:offset :hour -6)) base)))
+            (fiveam:is (timestamp= expected (cycle-timestamp (current-cycle source))))
+            (fiveam:is (timestamp= expected (cycle-timestamp (timestamp-cycle source time))))
+            ;; Forecasting ahead must not bypass the wall-clock safety delay.
+            (fiveam:is (timestamp= expected
+                        (cycle-timestamp (timestamp-cycle source
+                         (adjust-timestamp time (:offset :hour 24))))))))))))
