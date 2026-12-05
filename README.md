@@ -60,7 +60,9 @@ URL returns `NoSuchKey`. Its Agulhas/GGR crop extends only to about 33°S and
 The HYCOM source uses a fixed daily 12Z run from the `FMRC_ESPC-D-V02_uv3z`
 collection, with surface `water_u` and `water_v` in m/s. The subset is
 140–165°E, 45–15°S, at the native 0.08° longitude / 0.04° latitude spacing,
-sampled every six hours through +192 h. This covers eastern Australia,
+sampled every six hours through +192 h when published. HYCOM can publish a run
+incrementally, so a valid download may temporarily contain a shorter contiguous
+horizon; cl-weather derives and uses that actual horizon. This covers eastern Australia,
 Bass Strait and Tasmania. It is not a Trans-Tasman/New Zealand dataset.
 NCSS returns NetCDF, converted to a paired U/V GRIB2 file for existing router
 and browser readers. Land/missing vectors become zero flow. Coordinates retain

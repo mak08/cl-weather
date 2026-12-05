@@ -137,7 +137,7 @@ class Grib:
             self.check(self.lib.codes_handle_delete(handle))
 
 
-def convert(source, output, cycle, expected_steps):
+def convert(source, output, cycle, expected_steps=None):
     nc = NetCDF(source)
     try:
         lat, lon, depth = (nc.read(key) for key in ('lat', 'lon', 'depth'))
@@ -159,7 +159,10 @@ def convert(source, output, cycle, expected_steps):
         if epoch.tzinfo is None:
             epoch = epoch.replace(tzinfo=timezone.utc)
         steps = np.array([(epoch + timedelta(hours=float(t)) - cycle).total_seconds()/3600 for t in nc.read('time')])
-        if not np.array_equal(steps, expected_steps):
+        if (len(steps) < 2 or steps[0] != 0
+                or not np.array_equal(steps, np.arange(steps[-1] + 1, step=6))):
+            raise ValueError(f'Incomplete or unexpected forecast steps: {steps}')
+        if expected_steps is not None and not np.array_equal(steps, expected_steps):
             raise ValueError(f'Incomplete or unexpected forecast steps: {steps}')
         components = []
         for key in ('water_u', 'water_v'):
@@ -207,7 +210,9 @@ def main():
             with urlopen(source_url(cycle), timeout=300) as response, source.open('wb') as stream:
                 while chunk := response.read(1024 * 1024):
                     stream.write(chunk)
-            convert(source, grib, cycle, np.arange(0, 193, 6))
+            # HYCOM publishes runs incrementally.  Keep every available,
+            # contiguous six-hour frame and let cl-weather use that horizon.
+            convert(source, grib, cycle)
             os.replace(grib, args.output)
 
 

@@ -65,6 +65,25 @@ class ConversionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'m/s'):
                 hycom.convert(source,output,CYCLE,[0,6])
 
+    def test_accept_incrementally_published_forecast(self):
+        with tempfile.TemporaryDirectory() as work:
+            source, output = Path(work)/'in.nc', Path(work)/'out.grib2'
+            data = CDL.replace('time=2;', 'time=7;').replace(
+                'time=0,6;', 'time=0,6,12,18,24,30,36;')
+            data = data.replace(
+                '1000,2000,-30000,4000, 1000,1000,1000,1000',
+                ','.join(['1000'] * 28))
+            data = data.replace(
+                '-1000,-30000,3000,4000, -1000,-1000,-1000,-1000',
+                ','.join(['-1000'] * 28))
+            self.fixture(source, data)
+            hycom.convert(source, output, CYCLE)
+            steps = subprocess.check_output(
+                ['grib_get', '-p', 'forecastTime', str(output)], text=True
+            ).splitlines()
+            self.assertEqual(len(steps), 14)
+            self.assertEqual(steps[-1], '36')
+
     def test_download_catalog_and_atomic_publication(self):
         with tempfile.TemporaryDirectory() as work:
             source, output = Path(work)/'in.nc', Path(work)/'date/out.grib2'
