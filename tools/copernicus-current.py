@@ -169,8 +169,10 @@ def download(region, cycle, output):
                 'downloaded_at': datetime.now(timezone.utc).isoformat(),
                 'kind': 'copernicus-rolling-snapshot' if origin == DATASET else 'fairwinds-grib'
             }, indent=2) + '\n')
-            os.replace(provenance, output.with_suffix('.source.json'))
             os.replace(candidate, output)
+            # Publish the GRIB before optional provenance metadata.  If the
+            # process is interrupted between renames, the cache remains usable.
+            os.replace(provenance, output.with_suffix('.source.json'))
             print(f'Current data: {region}, {origin} -> {output}', flush=True)
 
 

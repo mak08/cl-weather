@@ -64,10 +64,13 @@ class CopernicusTests(unittest.TestCase):
             source = Path(work) / 'in.grib2'
             current.write_snapshot(fixture(), source, CYCLE)
             with patch.object(current, 'urlopen', return_value=io.BytesIO(source.read_bytes())) as request, \
-                 patch.object(current, 'official_snapshot') as official:
+                 patch.object(current, 'official_snapshot') as official, \
+                 patch.object(current.os, 'replace', wraps=current.os.replace) as replace:
                 current.download('east_australia', CYCLE, path)
                 request.assert_called_once()
                 official.assert_not_called()
+            self.assertEqual(replace.call_args_list[0].args[1], path)
+            self.assertEqual(replace.call_args_list[1].args[1], path.with_suffix('.source.json'))
             self.assertEqual(json.loads(path.with_suffix('.source.json').read_text())['kind'], 'fairwinds-grib')
             with patch.object(current, 'urlopen') as request:
                 current.download('east_australia', CYCLE, path)
