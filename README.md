@@ -120,7 +120,9 @@ Downloads start at **10:00 UTC**, with up to 180 attempts one minute apart for t
 | Kuroshio | 111°E–150°E | 20°N–55°N |
 | Tasman | 143°E–170°W, across the date line | 48°S–30°S |
 
-These bounds match the historical Fairwinds GRIBs. Direct snapshots retain the native regular grid, use the top ocean level (within 1 m), and encode eastward/northward velocities in m/s. If either component is missing, both are set to zero, matching the existing current policy.
+These bounds match the historical Fairwinds GRIBs. Direct snapshots retain the native regular grid (allowing up to 4e-5 degrees of float32 coordinate noise), use the top ocean level (within 1 m), and encode eastward/northward velocities in m/s. If either component is missing, both are set to zero, matching the existing current policy.
+
+Local validation failures are included in retry logs; external service exception details remain hidden to protect credentials. The converter is embedded in compiled Lisp code: after changing it, force recompilation of `cl-weather` and rebuild/restart the deployed Bitsailor image. Updating the standalone Python file alone does not update an existing saved image.
 
 Manual download after account setup, from the **cl-weather directory**, with the credentials exported:
 

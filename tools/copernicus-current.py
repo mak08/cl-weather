@@ -34,6 +34,10 @@ REGIONS = {'east_australia': (141, 162, -45, -13),
            'kuroshio': (111, 150, 20, 55), 'tasman': (143, 190, -48, -30)}
 
 
+class ValidationError(ValueError):
+    """Local validation messages are safe to include in service logs."""
+
+
 class ConfigurationError(RuntimeError):
     pass
 
@@ -62,40 +66,45 @@ def validate_grib(path, cycle):
                 for step in steps for component in (2, 3)]
     if (actual != expected or len(steps) < 2 or steps[0] != 0
             or any(b - a not in (3, 6) for a, b in zip(steps, steps[1:]))):
-        raise ValueError('Expected paired current U/V fields at three/six-hour steps for the requested date')
+        raise ValidationError('Expected paired current U/V fields at three/six-hour steps for the requested date')
 
 
 def write_snapshot(dataset, output, cycle):
     """Validate decoded xarray surface data and encode east/north velocity in m/s."""
     depth = np.asarray(dataset.depth.values)
     if depth.size != 1 or not 0 <= float(depth[0]) <= 1:
-        raise ValueError('Expected the single near-surface current level (0..1 m)')
+        raise ValidationError('Expected the single near-surface current level (0..1 m)')
     lat = np.asarray(dataset.latitude.values, dtype=float)
     lon = np.asarray(dataset.longitude.values, dtype=float)
+    # Native float32 longitudes carry ~3e-5 degree rounding noise,
+    # including cancellation from the global grid's -180 degree origin.
     for axis in (lat, lon):
         if axis.ndim != 1 or len(axis) < 2 or not np.all(np.isfinite(axis)) or not np.all(np.diff(axis) > 0):
-            raise ValueError('Expected ascending regular coordinates')
-        if not np.allclose(axis, np.linspace(axis[0], axis[-1], len(axis)), atol=2e-5, rtol=0):
-            raise ValueError('Irregular current grid')
+            raise ValidationError('Expected ascending regular coordinates')
+        if not np.allclose(axis, np.linspace(axis[0], axis[-1], len(axis)), atol=4e-5, rtol=0):
+            raise ValidationError('Irregular current grid')
+    # Encode the validated coordinates as the regular grid GRIB represents.
+    lat = np.linspace(lat[0], lat[-1], len(lat))
+    lon = np.linspace(lon[0], lon[-1], len(lon))
     times = np.asarray(dataset.time.values).astype('datetime64[s]')
     reference = np.datetime64(cycle.replace(tzinfo=None), 's')
     steps = (times - reference) / np.timedelta64(1, 'h')
     if not np.array_equal(steps, np.arange(0, 169, 6)):
-        raise ValueError('Incomplete Copernicus forecast: expected steps 0..168 every 6h')
+        raise ValidationError('Incomplete Copernicus forecast: expected steps 0..168 every 6h')
     fields = []
     for key in ('uo', 'vo'):
         var = dataset[key]
         if var.attrs.get('units') not in ('m/s', 'm s-1', 'm s^-1'):
-            raise ValueError('Expected current velocities in m/s')
+            raise ValidationError('Expected current velocities in m/s')
         values = np.asarray(var.transpose('time', 'depth', 'latitude', 'longitude').values, dtype=float)
         if values.shape != (len(steps), 1, len(lat), len(lon)):
-            raise ValueError('Unexpected current dimensions')
+            raise ValidationError('Unexpected current dimensions')
         fields.append(values[:, 0].copy())
     u, v = fields
     missing = ~np.isfinite(u) | ~np.isfinite(v)
     u[missing] = v[missing] = 0
     if np.max(np.hypot(u, v)) > 20:
-        raise ValueError('Implausible current speeds')
+        raise ValidationError('Implausible current speeds')
     grib = Grib()
     with open(output, 'wb') as stream:
         for i, step in enumerate(steps):
@@ -194,7 +203,8 @@ def main():
             parser.exit(2, str(error) + '\n')
         except Exception as error:
             # Do not log exception details that may contain service credentials.
-            print(f'Current download failed ({type(error).__name__}), attempt {attempt + 1}/{args.attempts}', file=sys.stderr)
+            detail = f': {error}' if isinstance(error, ValidationError) else ''
+            print(f'Current download failed ({type(error).__name__}){detail}, attempt {attempt + 1}/{args.attempts}', file=sys.stderr)
             if attempt + 1 == args.attempts:
                 parser.exit(1, 'Current download exhausted retries\n')
             time.sleep(60)

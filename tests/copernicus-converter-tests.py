@@ -43,6 +43,32 @@ class CopernicusTests(unittest.TestCase):
             self.assertEqual(rows[1], '0 3 -0.5 0')
             self.assertEqual(rows[-1], '168 3 -0.5 -0.5')
 
+    def test_native_float32_longitude_rounding(self):
+        # Values from the public 202406 dataset longitude coordinate array.
+        # The third point exceeds the old 2e-5 regularity tolerance.
+        lon = (141., 141.08334350585938, 141.16668701171875, 141.25)
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / 'native.grib2'
+            current.write_snapshot(fixture(lon), path, CYCLE)
+            current.validate_grib(path, CYCLE)
+            row = subprocess.check_output(['grib_get', '-w', 'count=1', '-p',
+                'Ni,longitudeOfFirstGridPointInDegrees,longitudeOfLastGridPointInDegrees', str(path)], text=True)
+            self.assertEqual(row.strip(), '4 141 141.25')
+            with self.assertRaisesRegex(current.ValidationError, 'Irregular current grid'):
+                current.write_snapshot(fixture((141., 141.08, 141.17, 141.25)), path, CYCLE)
+
+    def test_retry_logs_local_validation_but_not_service_secrets(self):
+        for error, visible in [(current.ValidationError('Irregular current grid'), True),
+                               (ValueError('service-secret'), False)]:
+            with patch.object(current.sys, 'argv', ['converter', '--region', 'east_australia',
+                     '--date', '20261205', '--output', '/unused']), \
+                 patch.object(current, 'download', side_effect=error), \
+                 patch.object(current.sys, 'stderr', new_callable=io.StringIO) as log:
+                with self.assertRaises(SystemExit):
+                    current.main()
+                self.assertEqual(str(error) in log.getvalue(), visible)
+                self.assertIn('attempt 1/1', log.getvalue())
+
     def test_reject_bad_inputs_before_publication(self):
         for mutate in [lambda d: d.isel(time=slice(0, -1)),
                        lambda d: d.assign_coords(depth=[5.]),
