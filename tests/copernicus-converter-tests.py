@@ -122,6 +122,42 @@ class CopernicusTests(unittest.TestCase):
                 official.assert_not_called()
             self.assertFalse(path.exists())
 
+    def test_recover_previous_reference_date_from_rolling_dataset(self):
+        import copernicusmarine
+        retrieved = datetime(2026, 12, 6, 9, 55, tzinfo=timezone.utc)
+        clock = type('Clock', (), {'now': staticmethod(lambda zone: retrieved)})
+        for region in current.REGIONS:
+            parts = [fixture()] if region != 'tasman' else [fixture((179., 180.)), fixture((-180., -179.))]
+            with self.subTest(region=region), tempfile.TemporaryDirectory() as work, \
+                 patch.object(current, 'datetime', clock), \
+                 patch.object(current, 'credentials', return_value={'username': 'fixture', 'password': 'fixture'}), \
+                 patch.object(current, 'urlopen', side_effect=HTTPError('url', 404, 'missing', {}, None)), \
+                 patch.object(copernicusmarine, 'open_dataset', side_effect=parts) as subset:
+                path = Path(work) / 'recovered.grib2'
+                current.download(region, CYCLE, path)
+                current.validate_grib(path, CYCLE)
+                for call in subset.call_args_list:
+                    self.assertEqual(call.kwargs['start_datetime'], CYCLE.isoformat())
+                    self.assertEqual(call.kwargs['end_datetime'], '2026-12-12T00:00:00+00:00')
+                provenance = json.loads(path.with_suffix('.source.json').read_text())
+                self.assertEqual(provenance['reference_date'], CYCLE.isoformat())
+                self.assertEqual(provenance['downloaded_at'], retrieved.isoformat())
+                self.assertEqual(provenance['kind'], 'copernicus-rolling-snapshot')
+                self.assertEqual(provenance['reference_date_kind'], 'valid-time-origin')
+
+    def test_recovery_rejects_missing_valid_times_without_publication(self):
+        import copernicusmarine
+        clock = type('Clock', (), {'now': staticmethod(lambda zone: datetime(2026, 12, 6, tzinfo=zone))})
+        with tempfile.TemporaryDirectory() as work, patch.object(current, 'datetime', clock), \
+             patch.object(current, 'credentials', return_value={'username': 'fixture', 'password': 'fixture'}), \
+             patch.object(current, 'urlopen', side_effect=HTTPError('url', 404, 'missing', {}, None)), \
+             patch.object(copernicusmarine, 'open_dataset', return_value=fixture().isel(time=slice(1, None))):
+            path = Path(work) / 'incomplete.grib2'
+            with self.assertRaisesRegex(current.ValidationError, 'Incomplete Copernicus forecast'):
+                current.download('east_australia', CYCLE, path)
+            self.assertFalse(path.exists())
+            self.assertFalse(path.with_suffix('.source.json').exists())
+
     def test_credentials_fail_without_prompt(self):
         for env in ({}, {'COPERNICUSMARINE_SERVICE_USERNAME': 'fixture'},
                     {'COPERNICUSMARINE_SERVICE_PASSWORD': 'fixture'},

@@ -114,9 +114,10 @@ def write_snapshot(dataset, output, cycle):
 
 def official_snapshot(region, cycle, output):
     # The subset service exposes a rolling forecast, not an archived run selector.
-    # Never label today's snapshot as an older model run during startup recovery.
-    if cycle.date() != datetime.now(timezone.utc).date():
-        raise ConfigurationError('Direct Copernicus snapshots can only be created for today; historical runs require Fairwinds files')
+    # Recover past reference dates using their valid times in the current dataset.
+    # These may be revised values, not the original issuance (see provenance).
+    if cycle.date() > datetime.now(timezone.utc).date():
+        raise ConfigurationError('Direct Copernicus snapshots cannot use future reference dates')
     auth = credentials()
     try:
         import copernicusmarine
@@ -176,7 +177,8 @@ def download(region, cycle, output):
                 'source': origin, 'region': region,
                 'reference_date': cycle.isoformat(),
                 'downloaded_at': datetime.now(timezone.utc).isoformat(),
-                'kind': 'copernicus-rolling-snapshot' if origin == DATASET else 'fairwinds-grib'
+                'kind': 'copernicus-rolling-snapshot' if origin == DATASET else 'fairwinds-grib',
+                'reference_date_kind': 'valid-time-origin' if origin == DATASET else 'provider-reference-date'
             }, indent=2) + '\n')
             os.replace(candidate, output)
             # Publish the GRIB before optional provenance metadata.  If the
