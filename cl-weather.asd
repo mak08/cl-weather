@@ -37,6 +37,7 @@
   :depends-on ("cl-weather" "fiveam")
   :default-component-class cl-source-file.cl
   :components ((:file "tests/interpolation-tests")
+               (:file "tests/cleanup-tests" :depends-on ("tests/interpolation-tests"))
                (:file "tests/copernicus-current-tests" :depends-on ("tests/interpolation-tests"))
                (:file "tests/current-step-tests" :depends-on ("tests/interpolation-tests"))
                (:file "tests/startup-download-tests" :depends-on ("tests/interpolation-tests"))

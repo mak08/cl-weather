@@ -133,3 +133,17 @@ local/copernicus/bin/python tools/copernicus-current.py \
 ```
 
 Use `kuroshio` or `tasman` and the matching cache directory for the other regions. Check the service's configured GRIB directory before choosing the output path. Offline converter tests are in `tests/copernicus-converter-tests.py`; run them with the same Python environment. Product and API references: [Copernicus Global access](https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024/services), [Toolbox API](https://toolbox-docs.marine.copernicus.eu/en/stable/python-interface.html), [credential setup](https://toolbox-docs.marine.copernicus.eu/en/stable/usage/login-usage.html).
+
+## Download retention
+
+`(cleanup-cycles :dry-run nil)` recursively removes cached files whose last
+modification time is more than 72 hours ago, across all datasource directories
+and the legacy archive. No forecast steps are archived or exempted. Download
+sidecars and abandoned partial files follow the same retention; persistent
+`.lock` files remain in place. Empty directories are pruned, keeping the cache
+root. Bitsailor runs cleanup at startup and then hourly at minute 20.
+`(cleanup-cycles)` only logs candidates and changes nothing.
+
+Keep test forecasts outside `*grib-directory*`. Synthetic tests use temporary
+folders; Bitsailor's optional captured wave fixture lives in
+`Bitsailor/tests/fixtures/weather/`.

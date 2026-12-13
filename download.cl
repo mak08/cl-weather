@@ -55,89 +55,28 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;; Delete cycle
 
-(defun file-archive-path (filename)
-  (let* ((file-date-path
-           (list (subseq filename 0 4)
-                 (subseq filename 4 6)
-                 (subseq filename 6 8)))
-         (archive-path
-           (make-pathname :directory (append (pathname-directory *grib-directory*)
-                                             '("archive")
-                                             file-date-path))))
-    (merge-pathnames archive-path filename)))
-
 (defun cleanup-cycles (&key (dry-run t))
-  (log2:info "Deleting old forecasts")
-  (let* ((pathnames (append
-                     (directory (format nil "~a/1p00/**/**/*.grib2" *grib-directory*))
-                     (directory (format nil "~a/0p25/**/**/*.grib2" *grib-directory*))))
-         (yesterday (adjust-timestamp (now) (offset :day -1)))
-         (archive-dir (make-pathname
-                       :directory (append (pathname-directory *grib-directory*)
-                                          '("archive"))))
-         (have-archive (ignore-errors
-                        (ensure-directories-exist archive-dir))))
-    (unless have-archive
-      (log2:warning "Directory ~a does not exist, not archiving" archive-dir)
-      (return-from cleanup-cycles nil))
-    (dolist (path pathnames)
-      (log2:trace "Checking ~a" path)
-      (when (timestamp< (timestamp-from-path path)
-                        yesterday)
-        (cond
-          ((not (< 0
-                   (forecast-offset-from-path path)
-                   16))
-           (log2:info "Deleting ~a" path)
-           (delete-file path))
-          (t
-           (let* ((archive-path
-                    (file-archive-path (format nil "~a.~a"
-                                               (pathname-name path)
-                                               (pathname-type path)))))
-             (log2:info "Archiving ~a to ~a" path archive-path)
-             (when (not dry-run)
-               (ensure-directories-exist archive-path)
-               (rename-file path archive-path))))))))
-  (when (not dry-run)
-    (log2:info "Deleting empty directories")
-    (remove-empty-directories *grib-directory*)))
-
-(defun timestamp-from-path (path)
-  (let*  ((filename (pathname-name path))
-          (yyyy (subseq filename 0 4))
-          (mm (subseq filename 4 6))
-          (dd (subseq filename 6 8)))
-    (or
-     (ignore-errors
-      (let* ((hh (subseq filename 14 16))
-             (date-string (format nil "~a-~a-~aT~a:00:00Z" yyyy mm dd hh)))
-        (parse-rfc3339-timestring date-string)))
-     (ignore-errors
-      (let* ((hh (subseq filename 9 10))
-             (date-string (format nil "~a-~a-~aT~a:00:00Z" yyyy mm dd hh)))
-        (parse-rfc3339-timestring date-string))))))
-
-(defun forecast-offset-from-path (path)
-  (let*  ((filename (pathname-name path)))
-    (or
-     (ignore-errors
-      (parse-integer(subseq filename 30 33)))
-     (ignore-errors
-      (parse-integer(subseq filename 12 15))))))
-  
-(defun remove-empty-directories (path)
-  (let ((contents (append
-                   (directory
-                    (concatenate 'string (namestring path) "*.*")))))
-    (or (null contents)
-        (every (lambda (p)
-                 (when (and
-                        (null  (pathname-name p))
-                        (remove-empty-directories p))
-                   (log2:info "Deleting ~a" p)
-                   (sb-ext:delete-directory p)))
-               contents))))
+  "Remove cached downloads last modified more than 72 hours ago.
+Walk every datasource and the legacy archive. Lock files are persistent download
+coordination objects, not forecasts, and must never be unlinked. DRY-RUN only
+logs candidates; it does not delete files or directories."
+  (let ((cutoff (- (timestamp-to-universal (now)) (* 72 60 60))))
+    (labels ((clean-directory (directory)
+               (dolist (path (uiop:directory-files directory))
+                 (unless (equal (pathname-type path) "lock")
+                   (let ((written (file-write-date path)))
+                     (when (and written (< written cutoff))
+                       (log2:info "Deleting ~a~a" path (if dry-run " (dry run)" ""))
+                       (unless dry-run
+                         (delete-file path))))))
+               (dolist (child (uiop:subdirectories directory))
+                 (clean-directory child)
+                 (when (and (not dry-run)
+                            (null (uiop:directory-files child))
+                            (null (uiop:subdirectories child)))
+                   (log2:info "Deleting empty directory ~a" child)
+                   (sb-ext:delete-directory child)))))
+      (clean-directory (uiop:ensure-directory-pathname *grib-directory*)))))
 
 ;;; EOF
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

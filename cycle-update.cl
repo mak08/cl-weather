@@ -31,6 +31,13 @@ Also retain overlapping publication runs so late files can still be recovered."
                (publishing-cycles datasource time)))
    :test (lambda (a b) (timestamp= (cycle-timestamp a) (cycle-timestamp b)))))
 
+(defun start-cycle-cleanup ()
+  (setf *cleanup-timer*
+        (timers:add-timer (lambda () (cleanup-cycles :dry-run nil))
+                          :id "CYCLE-CLEANUP"
+                          :hours nil
+                          :minutes '(20))))
+
 (defun start-cycle-updates (&optional (time (now)))
   "Recover complete and in-progress runs before enabling periodic downloads."
   (dolist (datasource *datasources*)
@@ -41,7 +48,8 @@ Also retain overlapping publication runs so late files can still be recovered."
   (dolist (datasource *datasources*)
     (cl-weather::schedule-download datasource))
 
-  (start-forecast-ht-cleanup))
+  (start-forecast-ht-cleanup)
+  (start-cycle-cleanup))
 
 ;;; EOF
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

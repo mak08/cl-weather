@@ -42,13 +42,14 @@
                    (fiveam:is (eq :datasource async))
                    (push (list :download (class-name (class-of source)) (cycle source)) events)))
            (cons 'schedule-download (lambda (source) (push (list :timer source) events)))
-           (cons 'start-forecast-ht-cleanup (lambda () (push (list :cleanup) events))))
+           (cons 'start-forecast-ht-cleanup (lambda () (push (list :cleanup) events)))
+           (cons 'start-cycle-cleanup (lambda () (push (list :disk-cleanup) events))))
      (lambda ()
        ;; 18Z is still publishing after the next nominal run at midnight.
        (start-cycle-updates (parse-timestring "2026-11-20T00:30:00Z"))
        (let* ((ordered (reverse events))
               (downloads (subseq ordered 0 6)))
-         (fiveam:is (= 10 (length ordered)))
+         (fiveam:is (= 11 (length ordered)))
          (fiveam:is (every (lambda (event) (eq :download (first event))) downloads))
          (loop for source in *datasources* for index from 0 by 2 do
            (let ((complete (nth index downloads)) (publishing (nth (1+ index) downloads)))
@@ -58,7 +59,7 @@
                                    (parse-timestring "2026-11-19T12:00:00Z")))
              (fiveam:is (timestamp= (cycle-timestamp (third publishing))
                                    (parse-timestring "2026-11-19T18:00:00Z")))))
-         (fiveam:is (equal (mapcar #'first (subseq ordered 6)) '(:timer :timer :timer :cleanup))))
+         (fiveam:is (equal (mapcar #'first (subseq ordered 6)) '(:timer :timer :timer :cleanup :disk-cleanup))))
        ;; Once all three sources have completed, download each run only once.
        (setf events nil)
        (start-cycle-updates (parse-timestring "2026-11-20T02:05:00Z"))
@@ -155,3 +156,22 @@
        (fiveam:is (timestamp= (cycle-timestamp (second (first (first downloads))))
                              (parse-timestring "2026-11-21T00:00:00Z")))
        (fiveam:is (every (lambda (download) (eq :datasource (second download))) downloads))))))
+
+(fiveam:test disk-cleanup-timer-deletes-expired-files
+  (let ((*cleanup-timer* nil) (callback nil) (called nil))
+    (call-with-startup-test-functions
+     (list (cons 'timers:add-timer
+                 (lambda (function &key id hours minutes)
+                   (fiveam:is (equal "CYCLE-CLEANUP" id))
+                   (fiveam:is (null hours))
+                   (fiveam:is (equal '(20) minutes))
+                   (setf callback function)
+                   :test-timer))
+           (cons 'cleanup-cycles (lambda (&key (dry-run t))
+                                  (fiveam:is (null dry-run))
+                                  (setf called t))))
+     (lambda ()
+       (start-cycle-cleanup)
+       (fiveam:is (eq :test-timer *cleanup-timer*))
+       (funcall callback)
+       (fiveam:is (eq t called))))))
