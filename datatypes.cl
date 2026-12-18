@@ -109,6 +109,7 @@
   (grid-size 0 :type fixnum) ; Number of data points, should equal lat-points * lon-points
   (step-units 0 :type fixnum) ; Unit of step (in hours), usually 1
   (grid-template-number 0 :type fixnum)
+  (regional-latlon-grid-p nil :type boolean)
   (lat-start 0d0 :type double-float)
   (lat-end 0d0 :type double-float)
   (lat-points 0 :type fixnum) ; Start, end and number of points along parallel

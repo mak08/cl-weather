@@ -1,5 +1,5 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;; Deterministic tests for forecast selection and AROME interpolation.
+;;; Deterministic tests for forecast selection and regional grid interpolation.
 
 (in-package "CL-WEATHER")
 
@@ -21,6 +21,7 @@
         *test-forecast-requests*)
   (let* ((cycle-time (cycle-timestamp (cycle datasource)))
          (info (make-gribinfo :grid-size 4
+                              :regional-latlon-grid-p t
                               :lat-start 1d0
                               :lat-end 0d0
                               :lat-points 2
@@ -32,7 +33,7 @@
                               :i-scan-neg 0
                               :j-scan-pos 0)))
     (make-uv :info info
-             :source "arome"
+             :source "regional"
              :basetime cycle-time
              :offset (* step 60)
              :step step
@@ -249,6 +250,7 @@
 (defun make-spatial-test-uv (u-values &key (bitmap-present 0)
                                             (missing-value 9999d0))
   (make-uv :info (make-gribinfo :grid-size 4
+                                :regional-latlon-grid-p t
                                 :lat-start 1d0
                                 :lat-end 0d0
                                 :lat-points 2
@@ -261,7 +263,7 @@
                                 :j-scan-pos 0
                                 :bitmap-present bitmap-present
                                 :missing-value missing-value)
-           :source "arome"
+           :source "regional"
            :u-array (make-array 4 :element-type 'double-float
                                 :initial-contents u-values)
            :v-array (make-array 4 :element-type 'double-float
@@ -270,7 +272,7 @@
 (defun spatial-test-params (uv)
   (make-params :fc0 uv :fc1 uv :fraction 0d0))
 
-(fiveam:test arome-spatial-border-and-interior-interpolation
+(fiveam:test regular-latlon-spatial-border-and-interior-interpolation
   (let ((params (spatial-test-params
                  (make-spatial-test-uv '(1d0 3d0 5d0 7d0)))))
     (multiple-value-bind (direction speed u v)
@@ -299,7 +301,7 @@
       (fiveam:is (= 4d0 u))
       (fiveam:is (= 4d0 speed)))))
 
-(fiveam:test arome-bitmap-missing-points
+(fiveam:test regular-latlon-bitmap-missing-points
   (let* ((params (spatial-test-params
                   (make-spatial-test-uv '(9999d0 3d0 5d0 7d0)
                                         :bitmap-present 1)))
@@ -316,6 +318,7 @@
   "A small non-zero-aligned grid using the actual IBI origin and increments."
   (let ((dx 0.027779d0) (lat 47.027108d0))
     (make-gribinfo :grid-size 9 :lat-points 3 :lon-points 3
+                   :regional-latlon-grid-p t
                    :lat-start lat :lat-end (+ lat (* (if (= j-scan-pos 1) 2 -2) dx))
                    :lon-start lon-start :lon-end (mod (+ lon-start (* (if (= i-scan-neg 1) -2 2) dx)) 360d0)
                    :i-inc dx :j-inc dx :i-scan-neg i-scan-neg :j-scan-pos j-scan-pos)))
@@ -378,7 +381,7 @@
     (fiveam:is (= 0d0 (interpolate-simple 46d0 0d0 params)))
     (fiveam:is (= 0d0 (interpolate-direction 48d0 0d0 params)))))
 
-(fiveam:test single-node-axes-and-arome-outside
+(fiveam:test single-node-axes-and-regional-outside
   (let* ((info (make-gribinfo :grid-size 1 :lat-points 1 :lon-points 1
                              :lat-start 50d0 :lat-end 50d0 :lon-start -5d0 :lon-end -5d0
                              :i-inc 1d0 :j-inc 1d0))

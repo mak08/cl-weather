@@ -56,8 +56,8 @@
     (cond
       ((= 30 (gribinfo-grid-template-number (uv-info fc-0)))
        (interpolate-lambert-uv fraction lat lon fc-0 fc-1))
-      ((equal (uv-source fc-0) "arome")
-       (interpolate-arome-uv fraction lat lon fc-0 fc-1))
+      ((gribinfo-regional-latlon-grid-p (uv-info fc-0))
+       (interpolate-regular-latlon-uv fraction lat lon fc-0 fc-1))
       (t
        (get-values fraction lat lon fc-0 fc-1)))))
 

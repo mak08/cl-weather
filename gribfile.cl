@@ -166,6 +166,13 @@
      :grid-size (codes-get-size message "values")
      :step-units (codes-get-long message "stepUnits")
      :grid-template-number grid-template-number
+     :regional-latlon-grid-p
+     (and (= 0 grid-template-number)
+          (> lat-points 1)
+          (> lon-points 1)
+          (plusp i-inc)
+          (plusp j-inc)
+          (< (* lon-points i-inc) 360d0))
      :lat-points lat-points
      :lon-points lon-points
      :lat-start (coerce (codes-get-double message "latitudeOfFirstGridPointInDegrees") 'double-float)

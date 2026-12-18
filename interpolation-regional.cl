@@ -1,49 +1,7 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;; AROME-specific interpolation for regional regular latitude/longitude grids.
+;;; Shared interpolation of regional U/V arrays.
 
 (in-package "CL-WEATHER")
-
-(defun arome-grid-coordinate (info lat lon)
-  (declare (type gribinfo info)
-           (double-float lat lon))
-  (let* ((row (if (= 1 (gribinfo-j-scan-pos info))
-                  (/ (- lat (gribinfo-lat-start info))
-                     (gribinfo-j-inc info))
-                  (/ (- (gribinfo-lat-start info) lat)
-                     (gribinfo-j-inc info))))
-         (start-lon (mod (gribinfo-lon-start info) 360d0))
-         (query-lon (mod lon 360d0))
-         (column (if (= 1 (gribinfo-i-scan-neg info))
-                     (/ (mod (- start-lon query-lon) 360d0)
-                        (gribinfo-i-inc info))
-                     (/ (mod (- query-lon start-lon) 360d0)
-                        (gribinfo-i-inc info))))
-         (last-row (1- (gribinfo-lat-points info)))
-         (last-column (1- (gribinfo-lon-points info))))
-    (declare (double-float row column start-lon query-lon)
-             (fixnum last-row last-column))
-    (when (and (<= 0d0 row (float last-row 1d0))
-               (<= 0d0 column (float last-column 1d0))
-               (> (gribinfo-lat-points info) 1)
-               (> (gribinfo-lon-points info) 1))
-      (let* ((row0 (min (floor row) (- last-row 1)))
-             (column0 (min (floor column) (- last-column 1))))
-        (values row0 column0
-                (coerce (- row row0) 'double-float)
-                (coerce (- column column0) 'double-float))))))
-
-(defun arome-grid-compatible-p (info-0 info-1)
-  (and (= (gribinfo-grid-size info-0) (gribinfo-grid-size info-1))
-       (= (gribinfo-lat-points info-0) (gribinfo-lat-points info-1))
-       (= (gribinfo-lon-points info-0) (gribinfo-lon-points info-1))
-       (= (gribinfo-lat-start info-0) (gribinfo-lat-start info-1))
-       (= (gribinfo-lat-end info-0) (gribinfo-lat-end info-1))
-       (= (gribinfo-lon-start info-0) (gribinfo-lon-start info-1))
-       (= (gribinfo-lon-end info-0) (gribinfo-lon-end info-1))
-       (= (gribinfo-i-inc info-0) (gribinfo-i-inc info-1))
-       (= (gribinfo-j-inc info-0) (gribinfo-j-inc info-1))
-       (= (gribinfo-i-scan-neg info-0) (gribinfo-i-scan-neg info-1))
-       (= (gribinfo-j-scan-pos info-0) (gribinfo-j-scan-pos info-1))))
 
 (defun regional-interpolate-field (uv row0 column0 row-weight column-weight &optional rotate)
   (let* ((info (uv-info uv))
@@ -113,17 +71,5 @@
          (values (angle u-1 v-1) speed-1 u-1 v-1))
         (t
          (values 0d0 0d0 0d0 0d0))))))
-
-(defun interpolate-arome-uv (fraction lat lon fc-0 fc-1)
-  (let ((info-0 (uv-info fc-0))
-        (info-1 (uv-info fc-1)))
-    (unless (arome-grid-compatible-p info-0 info-1)
-      (error "AROME forecast fields have incompatible grid geometry"))
-    (multiple-value-bind (row0 column0 row-weight column-weight)
-        (arome-grid-coordinate info-0 lat lon)
-      (if (null row0)
-          (values 0d0 0d0 0d0 0d0)
-          (regional-interpolate-uv fraction row0 column0 row-weight column-weight
-                                   fc-0 fc-1)))))
 
 ;;; EOF
