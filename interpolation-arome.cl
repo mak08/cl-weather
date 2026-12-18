@@ -45,7 +45,7 @@
        (= (gribinfo-i-scan-neg info-0) (gribinfo-i-scan-neg info-1))
        (= (gribinfo-j-scan-pos info-0) (gribinfo-j-scan-pos info-1))))
 
-(defun arome-interpolate-field (uv row0 column0 row-weight column-weight)
+(defun regional-interpolate-field (uv row0 column0 row-weight column-weight &optional rotate)
   (let* ((info (uv-info uv))
          (u-values (uv-u-array uv))
          (v-values (uv-v-array uv))
@@ -78,6 +78,9 @@
                                    (/= (aref v-values index) missing-value))))
                  (let ((u-value (aref u-values index))
                        (v-value (aref v-values index)))
+                   (when rotate
+                     (multiple-value-setq (u-value v-value)
+                       (funcall rotate index u-value v-value)))
                    (incf sum-weight weight)
                    (incf u (* weight u-value))
                    (incf v (* weight v-value))
@@ -92,6 +95,25 @@
               (/ speed sum-weight)
               t))))
 
+(defun regional-interpolate-uv (fraction row0 column0 row-weight column-weight
+                                fc-0 fc-1 &optional rotate)
+  (multiple-value-bind (u-0 v-0 speed-0 valid-0)
+      (regional-interpolate-field fc-0 row0 column0 row-weight column-weight rotate)
+    (multiple-value-bind (u-1 v-1 speed-1 valid-1)
+        (regional-interpolate-field fc-1 row0 column0 row-weight column-weight rotate)
+      (cond
+        ((and valid-0 valid-1)
+         (let ((u (linear fraction u-0 u-1))
+               (v (linear fraction v-0 v-1))
+               (speed (linear fraction speed-0 speed-1)))
+           (values (angle u v) speed u v)))
+        (valid-0
+         (values (angle u-0 v-0) speed-0 u-0 v-0))
+        (valid-1
+         (values (angle u-1 v-1) speed-1 u-1 v-1))
+        (t
+         (values 0d0 0d0 0d0 0d0))))))
+
 (defun interpolate-arome-uv (fraction lat lon fc-0 fc-1)
   (let ((info-0 (uv-info fc-0))
         (info-1 (uv-info fc-1)))
@@ -101,21 +123,7 @@
         (arome-grid-coordinate info-0 lat lon)
       (if (null row0)
           (values 0d0 0d0 0d0 0d0)
-          (multiple-value-bind (u-0 v-0 speed-0 valid-0)
-              (arome-interpolate-field fc-0 row0 column0 row-weight column-weight)
-            (multiple-value-bind (u-1 v-1 speed-1 valid-1)
-                (arome-interpolate-field fc-1 row0 column0 row-weight column-weight)
-              (cond
-                ((and valid-0 valid-1)
-                 (let ((u (linear fraction u-0 u-1))
-                       (v (linear fraction v-0 v-1))
-                       (speed (linear fraction speed-0 speed-1)))
-                   (values (angle u v) speed u v)))
-                (valid-0
-                 (values (angle u-0 v-0) speed-0 u-0 v-0))
-                (valid-1
-                 (values (angle u-1 v-1) speed-1 u-1 v-1))
-                (t
-                 (values 0d0 0d0 0d0 0d0)))))))))
+          (regional-interpolate-uv fraction row0 column0 row-weight column-weight
+                                   fc-0 fc-1)))))
 
 ;;; EOF

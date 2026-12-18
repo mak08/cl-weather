@@ -15,6 +15,8 @@
                               ecmwf-ifs-current
                               gfswave-combined
                               arome-wind
+                              rrfs-west-coast-wind
+                              rrfs-great-lakes-wind
                               copernicus-east-australia-current
                               copernicus-kuroshio-current
                               copernicus-tasman-current

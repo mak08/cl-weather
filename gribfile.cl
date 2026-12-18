@@ -145,28 +145,59 @@
                               (rem time 100)))))
 
 (defun read-message-info (message)
-  (let ((lon-start (coerce (codes-get-double message "longitudeOfFirstGridPointInDegrees") 'double-float))
-        (lon-end (coerce (codes-get-double message "longitudeOfLastGridPointInDegrees") 'double-float))
-        (j-inc (coerce (codes-get-double message "jDirectionIncrementInDegrees") 'double-float)) ; "south to north"
-        (i-inc (coerce (codes-get-double message "iDirectionIncrementInDegrees") 'double-float)) ; "west to east"
-        )
+  (let* ((grid-template-number (codes-get-long message "gridDefinitionTemplateNumber"))
+         (lambert-p (= grid-template-number 30))
+         (lon-start (coerce (codes-get-double message "longitudeOfFirstGridPointInDegrees") 'double-float))
+         (lon-end (if lambert-p 0d0
+                      (coerce (codes-get-double message "longitudeOfLastGridPointInDegrees") 'double-float)))
+         (lat-end (if lambert-p 0d0
+                      (coerce (codes-get-double message "latitudeOfLastGridPointInDegrees") 'double-float)))
+         (lat-points (codes-get-long message (if lambert-p "Ny" "numberOfPointsAlongAMeridian")))
+         (lon-points (codes-get-long message (if lambert-p "Nx" "numberOfPointsAlongAParallel")))
+         (j-inc (if lambert-p 0d0
+                    (coerce (codes-get-double message "jDirectionIncrementInDegrees") 'double-float)))
+         (i-inc (if lambert-p 0d0
+                    (coerce (codes-get-double message "iDirectionIncrementInDegrees") 'double-float))))
     ;; Detect a global seam without extending regional coverage by one cell.
-    (when (= 0d0 (mod (+ lon-end i-inc) 360) lon-start)
+    (when (and (not lambert-p) (= 0d0 (mod (+ lon-end i-inc) 360) lon-start))
       (log2:trace "wrap around grib")
       (setf lon-end 360d0))
     (make-gribinfo
      :grid-size (codes-get-size message "values")
      :step-units (codes-get-long message "stepUnits")
-     :lat-points (codes-get-long message "numberOfPointsAlongAMeridian")
-     :lon-points (codes-get-long message "numberOfPointsAlongAParallel")
+     :grid-template-number grid-template-number
+     :lat-points lat-points
+     :lon-points lon-points
      :lat-start (coerce (codes-get-double message "latitudeOfFirstGridPointInDegrees") 'double-float)
-     :lat-end (coerce (codes-get-double message "latitudeOfLastGridPointInDegrees") 'double-float)
+     :lat-end lat-end
      :lon-start lon-start
      :lon-end lon-end
      :j-inc j-inc
      :i-inc i-inc
+     :earth-radius (if lambert-p
+                       (coerce (codes-get-double message "radius") 'double-float)
+                       0d0)
+     :lambert-lat-origin (if lambert-p
+                             (coerce (codes-get-double message "LaDInDegrees") 'double-float)
+                             0d0)
+     :lambert-lon-origin (if lambert-p
+                             (coerce (codes-get-double message "LoVInDegrees") 'double-float)
+                             0d0)
+     :lambert-lat-1 (if lambert-p
+                        (coerce (codes-get-double message "Latin1InDegrees") 'double-float)
+                        0d0)
+     :lambert-lat-2 (if lambert-p
+                        (coerce (codes-get-double message "Latin2InDegrees") 'double-float)
+                        0d0)
+     :x-inc (if lambert-p
+                (coerce (codes-get-double message "DxInMetres") 'double-float)
+                0d0)
+     :y-inc (if lambert-p
+                (coerce (codes-get-double message "DyInMetres") 'double-float)
+                0d0)
      :j-scan-pos (codes-get-long message "jScansPositively")
      :i-scan-neg  (codes-get-long message "iScansNegatively")
+     :uv-relative-to-grid (if lambert-p (codes-get-long message "uvRelativeToGrid") 0)
      :bitmap-present (codes-get-long message "bitmapPresent")
      :missing-value (coerce (codes-get-double message "missingValue")
                             'double-float))))

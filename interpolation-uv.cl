@@ -53,9 +53,13 @@
         (fc-1 (params-fc1 params))
         (fraction (params-fraction params)))
     (declare (type uv fc-0 fc-1))
-    (if (equal (uv-source fc-0) "arome")
-        (interpolate-arome-uv fraction lat lon fc-0 fc-1)
-        (get-values fraction lat lon fc-0 fc-1))))
+    (cond
+      ((= 30 (gribinfo-grid-template-number (uv-info fc-0)))
+       (interpolate-lambert-uv fraction lat lon fc-0 fc-1))
+      ((equal (uv-source fc-0) "arome")
+       (interpolate-arome-uv fraction lat lon fc-0 fc-1))
+      (t
+       (get-values fraction lat lon fc-0 fc-1)))))
 
 (defun get-wind (datasource timestamp lat lon)
   (declare (double-float lat lon))

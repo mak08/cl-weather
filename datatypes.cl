@@ -108,6 +108,7 @@
 (defstruct gribinfo
   (grid-size 0 :type fixnum) ; Number of data points, should equal lat-points * lon-points
   (step-units 0 :type fixnum) ; Unit of step (in hours), usually 1
+  (grid-template-number 0 :type fixnum)
   (lat-start 0d0 :type double-float)
   (lat-end 0d0 :type double-float)
   (lat-points 0 :type fixnum) ; Start, end and number of points along parallel
@@ -116,8 +117,17 @@
   (lon-points 0 :type fixnum) ; Start, end and number of points along meridian
   (i-inc 0d0 :type double-float)
   (j-inc 0d0 :type double-float) ; Grid increment in degrees
+  (earth-radius 0d0 :type double-float)
+  (lambert-lat-origin 0d0 :type double-float)
+  (lambert-lon-origin 0d0 :type double-float)
+  (lambert-lat-1 0d0 :type double-float)
+  (lambert-lat-2 0d0 :type double-float)
+  (x-inc 0d0 :type double-float)
+  (y-inc 0d0 :type double-float)
   (i-scan-neg 0 :type fixnum)
   (j-scan-pos 0 :type fixnum) ; Value order
+  (uv-relative-to-grid 0 :type fixnum)
+  lambert-projection
   (bitmap-present 0 :type fixnum)
   (missing-value 9999d0 :type double-float))
 (defmethod print-object ((thing gribinfo) stream)

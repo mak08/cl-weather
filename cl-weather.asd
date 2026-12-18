@@ -17,6 +17,7 @@
                (:file "gribfile")
                (:file "datasource")
                (:file "fw-datasource")
+               (:file "fw-wind")
                (:file "fw-currents")
                (:file "fw-waves")
                (:file "datasource-download")
@@ -30,6 +31,7 @@
                (:file "interpolation-params")
                (:file "interpolation-simple")
                (:file "interpolation-arome")
+               (:file "interpolation-lambert")
                (:file "interpolation-uv")
                (:file "tiles")))
 
@@ -37,6 +39,7 @@
   :depends-on ("cl-weather" "fiveam")
   :default-component-class cl-source-file.cl
   :components ((:file "tests/interpolation-tests")
+               (:file "tests/rrfs-tests" :depends-on ("tests/interpolation-tests"))
                (:file "tests/cleanup-tests" :depends-on ("tests/interpolation-tests"))
                (:file "tests/copernicus-current-tests" :depends-on ("tests/interpolation-tests"))
                (:file "tests/current-step-tests" :depends-on ("tests/interpolation-tests"))

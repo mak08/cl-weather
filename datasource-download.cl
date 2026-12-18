@@ -78,9 +78,13 @@
 (defmethod download-datasource (datasource &key (async :none))
   (ecase async ((:none :datasource :step)))
   (flet ((download-fn ()
-           (dolist (step (schedule-steps (schedule datasource)))
-             (log2:info "Downloading ~a ~a ~a" (name datasource) (cycle-run (cycle datasource)) step)
-             (download-step datasource step :async (eql async :step)))))
+           (let ((downloaded-paths (make-hash-table :test 'equal)))
+             (dolist (step (schedule-steps (schedule datasource)))
+               (let ((path (namestring (local-pathname datasource step))))
+                 (unless (gethash path downloaded-paths)
+                   (setf (gethash path downloaded-paths) t)
+                   (log2:info "Downloading ~a ~a ~a" (name datasource) (cycle-run (cycle datasource)) step)
+                   (download-step datasource step :async (eql async :step))))))))
     (case async
       (:none
        (download-fn))
